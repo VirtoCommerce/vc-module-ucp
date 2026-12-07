@@ -721,6 +721,9 @@ public class UcpOrderService : UcpServiceBase, IUcpOrderService
 
         try
         {
+            // predefinedOnly: ICU (Linux) otherwise makes up a culture for any well-formed name such as "English", where Windows refuses it.
+            _ = CultureInfo.GetCultureInfo(cultureName, predefinedOnly: true);
+
             return new Language(cultureName);
         }
         catch (ArgumentException ex)
