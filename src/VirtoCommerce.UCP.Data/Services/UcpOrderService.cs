@@ -60,6 +60,7 @@ public class UcpOrderService : UcpServiceBase, IUcpOrderService
     {
         request ??= new UcpOrderTrackingRequest();
         var orderRequest = BuildOrderExecutionRequest(request);
+        var language = ParseLanguage(orderRequest.CultureName);
 
         IList<CustomerOrder> orderModels;
         if (!string.IsNullOrWhiteSpace(orderRequest.CartId))
@@ -77,7 +78,7 @@ public class UcpOrderService : UcpServiceBase, IUcpOrderService
             throw CreateException(ModuleConstants.ErrorCodes.OrderNotFound, CreateOrderNotFoundMessage(orderRequest), StatusCodes.Status404NotFound);
         }
 
-        _currencies.Value = await LoadCurrencies(orderRequest.CultureName);
+        _currencies.Value = await LoadCurrencies(language);
 
         var orders = orderModels
             .OrderBy(x => x.CreatedDate)
@@ -105,7 +106,8 @@ public class UcpOrderService : UcpServiceBase, IUcpOrderService
             throw CreateException(ModuleConstants.ErrorCodes.InvalidRequest, "Pass unpaid_only or paid_only, not both.");
         }
 
-        _currencies.Value = await LoadCurrencies(FirstNotEmpty(request.Context?.Language, Options.DefaultCultureName));
+        var language = ParseLanguage(FirstNotEmpty(request.Context?.Language, Options.DefaultCultureName));
+        _currencies.Value = await LoadCurrencies(language);
         var limits = GetOrderListLimits();
         var limit = Math.Clamp(request.Pagination?.Limit ?? limits.DefaultLimit, 1, limits.MaxLimit);
         var criteria = CreateOrderListCriteria(request, scope.UserId, scope.OrganizationId, ParseOrderListCursor(request.Pagination?.Cursor), limit);
@@ -695,7 +697,7 @@ public class UcpOrderService : UcpServiceBase, IUcpOrderService
     }
 
     // Set by the calling operation: a value set inside an awaited method does not flow back to its caller.
-    private async Task<IDictionary<string, Currency>> LoadCurrencies(string cultureName)
+    private async Task<IDictionary<string, Currency>> LoadCurrencies(Language language)
     {
         if (_currencyService == null)
         {
@@ -706,14 +708,33 @@ public class UcpOrderService : UcpServiceBase, IUcpOrderService
         return (currencies ?? [])
             .Where(x => !string.IsNullOrEmpty(x?.Code))
             .GroupBy(x => x.Code, StringComparer.OrdinalIgnoreCase)
-            .ToDictionary(x => x.Key, x => ForCulture(x.First(), cultureName), StringComparer.OrdinalIgnoreCase);
+            .ToDictionary(x => x.Key, x => ForCulture(x.First(), language), StringComparer.OrdinalIgnoreCase);
+    }
+
+    // The request's culture; a language that is not a culture name is the caller's mistake (invalid_request), not a server error.
+    private Language ParseLanguage(string cultureName)
+    {
+        if (string.IsNullOrEmpty(cultureName))
+        {
+            return Language.InvariantLanguage;
+        }
+
+        try
+        {
+            return new Language(cultureName);
+        }
+        catch (ArgumentException ex)
+        {
+            // CultureNotFoundException is an ArgumentException; so is the RegionInfo failure for a culture with no region.
+            throw CreateException(ModuleConstants.ErrorCodes.InvalidRequest, $"language '{cultureName}' is not a known culture name, such as en-US.", StatusCodes.Status400BadRequest, ex);
+        }
     }
 
     // The registered currency in the request's culture, the same clone XAPI makes for order money.
-    private static Currency ForCulture(Currency currency, string cultureName)
+    private static Currency ForCulture(Currency currency, Language language)
     {
         var result = new Currency(
-            string.IsNullOrEmpty(cultureName) ? Language.InvariantLanguage : new Language(cultureName),
+            language,
             currency.Code,
             currency.Name,
             currency.Symbol,

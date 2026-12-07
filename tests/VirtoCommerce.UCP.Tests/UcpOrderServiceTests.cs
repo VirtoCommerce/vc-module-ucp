@@ -731,6 +731,43 @@ public class UcpOrderServiceTests
         Assert.Equal(1235, jpy.Orders.Single().Totals.Total.Amount);
     }
 
+    [Theory]
+    [InlineData("English")]
+    [InlineData("not a culture")]
+    public async Task TrackOrder_WithAnUnknownLanguage_ReturnsInvalidRequest(string language)
+    {
+        var service = CreateService(orderSearchService: new StubCustomerOrderSearchService(CreateOrder("order-1", "cart-1", "buyer-1")));
+
+        var exception = await Assert.ThrowsAsync<UcpException>(() => service.TrackOrder(new UcpOrderTrackingRequest
+        {
+            CartId = "cart-1",
+            Context = new UcpCartContext { BuyerId = "buyer-1", Language = language },
+        }, TestContext.Current.CancellationToken));
+
+        Assert.Equal(ModuleConstants.ErrorCodes.InvalidRequest, exception.Code);
+        Assert.Equal(400, exception.StatusCode);
+    }
+
+    [Fact]
+    public async Task ListOrders_WithAnUnknownLanguage_ReturnsInvalidRequest()
+    {
+        var order = CreateListedOrder("order-1", "buyer-1", "2026-06-16T09:00:00Z", total: 10m);
+        var service = new UcpOrderService(
+            new StubCustomerOrderService(),
+            new StubCustomerOrderSearchService(order),
+            CreateHttpContextAccessor(),
+            Options.Create(new UcpOptions()),
+            new TestBuyerContextAccessor(),
+            currencyService: new StubCurrencyService());
+
+        var exception = await Assert.ThrowsAsync<UcpException>(() => service.ListOrders(new UcpOrderListRequest
+        {
+            Context = new UcpCartContext { BuyerId = "buyer-1", Language = "English" },
+        }, TestContext.Current.CancellationToken));
+
+        Assert.Equal(ModuleConstants.ErrorCodes.InvalidRequest, exception.Code);
+    }
+
     private sealed class StubCurrencyService(params VirtoCommerce.CoreModule.Core.Currency.Currency[] currencies)
         : VirtoCommerce.CoreModule.Core.Currency.ICurrencyService
     {
