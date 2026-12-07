@@ -246,13 +246,20 @@ public class UcpOrderService : UcpServiceBase, IUcpOrderService
         }
 
         // The payment filters read the order itself, not the mapped response, so an override of MapOrder cannot break them.
-        var paymentState = HasPaymentFilter(request) ? GetPaymentState(orderModel) : null;
-        if ((request.UnpaidOnly && !paymentState.IsUnpaid) || (request.PaidOnly && !paymentState.IsPaid))
+        if (HasPaymentFilter(request) && !MatchesPaymentFilter(request, GetPaymentState(orderModel)))
         {
             return null;
         }
 
         return MapOrder(orderModel);
+    }
+
+    // An override of GetPaymentState that returns null matches neither unpaid_only nor paid_only.
+    private static bool MatchesPaymentFilter(UcpOrderListRequest request, UcpOrderPaymentState paymentState)
+    {
+        return paymentState != null
+            && (!request.UnpaidOnly || paymentState.IsUnpaid)
+            && (!request.PaidOnly || paymentState.IsPaid);
     }
 
     private UcpOrderListResponse CreateOrderListResponse(UcpOrderListRequest request, OrderListPage page, int limit)

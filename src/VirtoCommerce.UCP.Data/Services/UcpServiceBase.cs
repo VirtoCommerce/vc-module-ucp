@@ -18,6 +18,8 @@ public abstract class UcpServiceBase
     protected const int DefaultDecimalDigits = 2;
     // The most decimal digits a currency is given; no ISO 4217 currency has more than 4.
     private const int MaxDecimalDigits = 8;
+    // Each decimal digit is one power of ten between the major and the minor unit.
+    private const decimal DecimalBase = 10m;
 
     private readonly IHttpContextAccessor _httpContextAccessor;
     private readonly IUcpBuyerContextAccessor _buyerContextAccessor;
@@ -291,7 +293,7 @@ public abstract class UcpServiceBase
         var scale = 1m;
         for (var i = 0; i < Math.Clamp(decimalDigits, 0, MaxDecimalDigits); i++)
         {
-            scale *= 10m;
+            scale *= DecimalBase;
         }
 
         return scale;
